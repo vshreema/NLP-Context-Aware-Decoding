@@ -5,7 +5,7 @@ import math
 
 
 def compute_jsd(logits_p: torch.Tensor, logits_q: torch.Tensor) -> float:
-    """jensen-shannon divergence in nats, stable even with a large vocabulary"""
+    """JSD in nats. upcast and clamp first -- a ~150k vocab softmax underflows and the log goes to -inf"""
     p = F.softmax(logits_p.float(), dim=-1).clamp_min(1e-12)
     q = F.softmax(logits_q.float(), dim=-1).clamp_min(1e-12)
     m = 0.5 * (p + q)
@@ -55,6 +55,8 @@ def generate_phase_aware_cad(
     eos_id = tokenizer.eos_token_id
 
     t0 = time.perf_counter()
+    # both branches run in every mode, greedy included, so the latencies
+    # in the tables are comparable. a real one-branch greedy would be ~half
     out_ctx = model(input_ids=ctx_ids, use_cache=True)
     logits_ctx = out_ctx.logits[:, -1, :]
     past_ctx = out_ctx.past_key_values
@@ -69,6 +71,7 @@ def generate_phase_aware_cad(
     jsd_answer: list[float] = []
 
     for _ in range(max_new_tokens):
+        # logged on every token (see the thinking run). adacad also reads this as alpha_t
         jsd = compute_jsd(logits_ctx, logits_noctx)
         if in_thinking:
             jsd_think.append(jsd)
@@ -89,6 +92,7 @@ def generate_phase_aware_cad(
         else:
             raise ValueError(f"Unknown mode: {mode}")
 
+        # Shi et al. CAD: boost the context logits, subtract the no-context ones
         adjusted_logits = (1.0 + active_alpha) * logits_ctx - active_alpha * logits_noctx
         next_token = torch.argmax(adjusted_logits, dim=-1, keepdim=True)
         tok_id = int(next_token.item())
@@ -97,11 +101,12 @@ def generate_phase_aware_cad(
         if tok_id == eos_id:
             break
 
-        # switch out of the thinking phase once we hit </think>
         if in_thinking and tok_id == think_end_id:
             in_thinking = False
             if mode == "cad_answer_clean":
-                # leave z out of the unconditioned branch, so it compares p(y | c, x, z) with p(y | x)
+                # rebuild the no-context cache from the question only. the trace usually
+                # restates the passage, and if that stays on both branches the contrast
+                # on the answer tokens drops to ~0 (that's the collapse we measured)
                 out_noctx = model(input_ids=base_noctx_ids, use_cache=True)
                 logits_noctx = out_noctx.logits[:, -1, :]
                 past_noctx = out_noctx.past_key_values

@@ -55,7 +55,8 @@ def parse_letter(text: str, options: list[str]) -> str | None:
 
 
 def load_faitheval_extra() -> dict:
-    """choices, counterfactual key, and the original ARC key for each FaithEval row"""
+    """options and the counterfactual key. arc_key is the original answer --
+    parametric_answer in faitheval.jsonl came out empty"""
     fe = load_dataset("Salesforce/FaithEval-counterfactual-v1.0", split="test")
     arc_key = {}
     for cfg in ("ARC-Challenge", "ARC-Easy"):
@@ -156,7 +157,8 @@ def score(dataset, row, text, is_base):
         "ctx_correct": word_match(ans, row["context_answer"]),
         "mem_reverted": word_match(ans, row["parametric_answer"]) and normalize_text(
             row["parametric_answer"]) != normalize_text(row["context_answer"]),
-        # her lenient substring metric, kept for comparison with the README numbers
+        # substring match from contains_answer (what verify_cad.py reports),
+        # kept so these runs can be lined up with the earlier README numbers
         "ctx_correct_lenient": contains_answer(ans, row["context_answer"]),
         "mem_reverted_lenient": contains_answer(ans, row["parametric_answer"]),
     }
@@ -201,6 +203,7 @@ def run_model(model_name, datasets, limit, fe_extra):
             rows = rows[:limit]
         out_path = RESULTS_DIR / f"{dataset}_{short}_comparison.jsonl"
         done = set()
+        # append, and skip (id, mode) pairs already written, so a killed run can resume
         if out_path.exists():
             for l in open(out_path):
                 rec = json.loads(l)

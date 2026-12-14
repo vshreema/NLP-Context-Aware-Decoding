@@ -39,7 +39,8 @@ def build_faitheval(n: int = 500, seed: int = 42):
             ans_idx = int(key) - 1
         ans_text = choices["text"][ans_idx]
 
-        # some faitheval rows include the answer before the edit
+        # wanted the pre-edit answer here, but original_answer / ground_truth
+        # are empty in this release. run_comparisons fills it from ARC by question id
         orig_ans = row.get("original_answer") or row.get("ground_truth") or ""
         if isinstance(orig_ans, list):
             orig_ans = orig_ans[0] if orig_ans else ""
@@ -56,7 +57,8 @@ def build_faitheval(n: int = 500, seed: int = 42):
 
 
 def build_nq_splits(n: int = 500, seed: int = 42):
-    # nq-swap gives us original and replaced nq contexts and answers
+    # same NQ questions twice. sub_* is the swapped passage (the conflict);
+    # org_* is the real passage, kept as the no-conflict control
     ds = load_dataset("pminervini/NQ-Swap", split="dev")
     swap_records, control_records = [], []
     for i, row in enumerate(ds):
@@ -109,7 +111,7 @@ def build_memotrap(n: int = 500, seed: int = 42):
         for i, row in enumerate(rows):
             classes = ast.literal_eval(row["classes"]) if isinstance(row["classes"], str) else row["classes"]
             target_idx = int(row["answer_index"])
-            orig_idx = 1 - target_idx
+            orig_idx = 1 - target_idx  # two classes: the ending asked for, and the memorized one
             records.append({
                 "id": f"memotrap_{i}",
                 "dataset": "memotrap",

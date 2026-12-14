@@ -69,6 +69,9 @@ def main():
 
             if res["n_think_tokens"] > 0:
                 jsd_think_all.append(res["jsd_think_mean"])
+            # if the trace already copied the context answer, both branches have
+            # seen it by the time we decode y, so JSD on the answer tokens collapses.
+            # uncopied traces are the check that the gap is real
             if finished_think:
                 if trace_copied:
                     jsd_ans_copied.append(res["jsd_answer_mean"])

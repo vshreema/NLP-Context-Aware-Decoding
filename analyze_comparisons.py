@@ -20,6 +20,7 @@ MODE_LABEL = {"greedy": "`greedy`", "cad_all": "`cad_all` ($\\alpha = 1.0$)", "a
 
 
 def bootstrap_ci(values, n_boot=2000, seed=0):
+    # percentile interval. seed is fixed so rerunning this doesn't move the table
     if not values:
         return float("nan"), float("nan")
     rng = random.Random(seed)
@@ -29,7 +30,9 @@ def bootstrap_ci(values, n_boot=2000, seed=0):
 
 
 def mcnemar_exact(a, b):
-    """two-sided exact mcnemar on paired booleans, returns (a-only wins, b-only wins, p)"""
+    """two-sided exact mcnemar on paired booleans. n per cell is small, so this is
+    the binomial tail on the discordant pairs rather than the chi-square approx.
+    returns (a-only wins, b-only wins, p)"""
     a_only = sum(1 for x, y in zip(a, b) if x and not y)
     b_only = sum(1 for x, y in zip(a, b) if y and not x)
     n = a_only + b_only
